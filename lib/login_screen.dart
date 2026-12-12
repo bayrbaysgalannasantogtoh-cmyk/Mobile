@@ -14,15 +14,26 @@ class _LoginScreenState extends State<LoginScreen> {
   final form = GlobalKey<FormState>();
   String phone = '', pass = '';
   String? error;
-  bool hide = true;
+  bool hide = true, register = false;
+  String name = '', building = '', door = '';
 
   void submit() {
     if (!form.currentState!.validate()) return;
-    if (!app.login(phone.trim(), pass)) setState(() => error = 'Утасны дугаар эсвэл нууц үг буруу байна');
+    if (register) {
+      final e = app.register(phone.trim(), pass, name.trim(), building.trim(), door.trim());
+      if (e != null) setState(() => error = e);
+    } else if (!app.login(phone.trim(), pass)) {
+      setState(() => error = 'Утасны дугаар эсвэл нууц үг буруу байна');
+    }
   }
 
   InputDecoration deco(String label, {Widget? suffix}) => InputDecoration(
       labelText: label, suffixIcon: suffix, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)));
+
+  Widget field(String label, ValueChanged<String> set) => Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: TextFormField(decoration: deco(label), onChanged: set, validator: (v) => v!.trim().isEmpty ? '$label оруулна уу' : null),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +55,12 @@ class _LoginScreenState extends State<LoginScreen> {
                 decoration: cardBox(radius: 20),
                 child: Form(
                   key: form,
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  child: Column(key: ValueKey(register), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    if (register) ...[
+                      field('Овог нэр', (v) => name = v),
+                      field('Байрны дугаар', (v) => building = v),
+                      field('Тоот', (v) => door = v),
+                    ],
                     TextFormField(
                       keyboardType: TextInputType.phone,
                       decoration: deco('Утасны дугаар'),
@@ -60,17 +76,32 @@ class _LoginScreenState extends State<LoginScreen> {
                               onPressed: () => setState(() => hide = !hide))),
                       onChanged: (v) => pass = v,
                       onFieldSubmitted: (_) => submit(),
-                      validator: (v) => v!.isEmpty ? 'Нууц үгээ оруулна уу' : null,
+                      validator: (v) => v!.length < 4 ? 'Нууц үг дор хаяж 4 тэмдэгт' : null,
                     ),
+                    if (register)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 14),
+                        child: TextFormField(
+                            obscureText: true,
+                            decoration: deco('Нууц үг давтах'),
+                            validator: (v) => v != pass ? 'Нууц үг таарахгүй байна' : null),
+                      ),
                     if (error != null)
                       Padding(padding: const EdgeInsets.only(top: 10), child: Text(error!, style: ts(12, color: Colors.red))),
                     const SizedBox(height: 18),
                     FilledButton(
                         onPressed: submit,
                         style: FilledButton.styleFrom(backgroundColor: AppColors.teal, padding: const EdgeInsets.all(15)),
-                        child: const Text('Нэвтрэх')),
+                        child: Text(register ? 'Бүртгүүлэх' : 'Нэвтрэх')),
+                    TextButton(
+                        onPressed: () => setState(() {
+                              register = !register;
+                              error = null;
+                              phone = pass = '';
+                            }),
+                        child: Text(register ? 'Бүртгэлтэй юу? Нэвтрэх' : 'Шинээр бүртгүүлэх')),
                     const SizedBox(height: 12),
-                    Text('Туршилтын эрх: ${AppState.demoPhone} / ${AppState.demoPass}',
+                    if (!register) Text('Туршилтын эрх: ${AppState.demoPhone} / ${AppState.demoPass}',
                         textAlign: TextAlign.center, style: ts(11, color: AppColors.muted)),
                   ]),
                 ),

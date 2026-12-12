@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import 'payment.dart';
 import 'state.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -65,7 +66,7 @@ class HomeScreen extends StatelessWidget {
                 children: [
                   const Ico(AppIcon.building, size: 17, color: AppColors.teal),
                   const SizedBox(width: 6),
-                  Text('12-р байр · 42 тоот', style: ts(10, weight: FontWeight.w700, color: AppColors.teal)),
+                  Text('${app.building}-р байр · ${app.door} тоот', style: ts(10, weight: FontWeight.w700, color: AppColors.teal)),
                 ],
               ),
             ),
@@ -313,7 +314,7 @@ class PaymentsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rows = [if (app.paid) ['2026 оны 4-р сар', 128500, 'Төлсөн', 'Өнөөдөр'], ...history];
+    final rows = [if (app.paid) ['2026 оны 4-р сар', 128500, 'Төлсөн', app.paidInfo!['date'] as String], ...history];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -350,25 +351,12 @@ class PaymentsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 17),
               Tap(
-                onTap: app.paid
-                    ? null
-                    : () => showDialog<void>(
-                          context: context,
-                          builder: (c) => AlertDialog(content: const Text('128,500₮ төлөх үү? (туршилтын төлбөр)'), actions: [
-                            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Болих')),
-                            TextButton(
-                                onPressed: () {
-                                  app.update(() => app.paid = true);
-                                  Navigator.pop(c);
-                                },
-                                child: const Text('Төлөх')),
-                          ]),
-                        ),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PayPage())),
                 child: Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(13),
                   decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-                  child: Center(child: Text(app.paid ? 'Төлөгдсөн ✓' : 'Төлбөр төлөх', style: ts(12, weight: FontWeight.w800, color: AppColors.tealDark))),
+                  child: Center(child: Text(app.paid ? 'Баримт харах' : 'QR-аар төлөх', style: ts(12, weight: FontWeight.w800, color: AppColors.tealDark))),
                 ),
               ),
             ],
@@ -568,7 +556,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   Uint8List? image;
 
   Future<void> pick() async {
-    final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1200);
+    final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 800, imageQuality: 70);
     if (file == null) return;
     final bytes = await file.readAsBytes();
     if (!mounted) return;
@@ -581,7 +569,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
       info(context, 'Дутуу байна', 'Гарчиг, тайлбараа бөглөнө үү.');
       return;
     }
-    app.update(() => app.requests.insert(0, Req(app.nextId++, category, title.trim(), body.trim(), 'Өнөөдөр', image: image)));
+    app.update(() => app.requests.insert(0, Req(app.nextId++, category, title.trim(), body.trim(), today(), image: image)));
     widget.done();
   }
 
@@ -1049,152 +1037,6 @@ class ReportScreen extends StatelessWidget {
             ],
           ),
         ),
-      ],
-    );
-  }
-}
-
-// ───────────────────────── Профайл ─────────────────────────
-class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key});
-
-  static const items = [
-    ['Хувийн мэдээлэл', AppIcon.user],
-    ['Мэдэгдлийн тохиргоо', AppIcon.bell],
-    ['Гэр бүлийн гишүүд', AppIcon.building],
-    ['Тусламж ба холбоо барих', AppIcon.megaphone],
-  ];
-
-  Future<void> logout(BuildContext context) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(content: const Text('Системээс гарах уу?'), actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Болих')),
-        TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Гарах')),
-      ]),
-    );
-    if (ok == true) app.update(() => app.loggedIn = false);
-  }
-
-  void openItem(BuildContext context, int i) {
-    if (i == 3) {
-      info(context, 'Тусламж', 'СӨХ-ийн алба: 7000-0000 (жишээ дугаар)\nДаваа–Баасан 09:00–18:00');
-      return;
-    }
-    var input = i == 0 ? app.name : '';
-    showDialog<void>(
-      context: context,
-      builder: (c) => StatefulBuilder(builder: (c, refresh) {
-        return AlertDialog(
-          title: Text(items[i][0] as String, style: ts(16, weight: FontWeight.w700)),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              if (i == 1)
-                for (final k in app.settings.keys)
-                  SwitchListTile(title: Text(k), value: app.settings[k]!, onChanged: (v) => refresh(() => app.settings[k] = v)),
-              if (i == 2)
-                for (final m in app.family)
-                  ListTile(title: Text(m), trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => refresh(() => app.family.remove(m)))),
-              if (i != 1) TextFormField(initialValue: input, onChanged: (v) => input = v, decoration: const InputDecoration(labelText: 'Нэр')),
-            ]),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Хаах')),
-            if (i != 1)
-              TextButton(
-                onPressed: () {
-                  if (input.trim().isEmpty) return;
-                  app.update(() {
-                    if (i == 0) {
-                      app.name = input.trim();
-                    } else {
-                      app.family.add(input.trim());
-                    }
-                  });
-                  Navigator.pop(c);
-                },
-                child: Text(i == 0 ? 'Хадгалах' : 'Нэмэх'),
-              ),
-          ],
-        );
-      }),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        const SizedBox(height: 8),
-        Container(
-          width: 74,
-          height: 74,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: AppColors.teal,
-            shape: BoxShape.circle,
-            border: Border.all(color: const Color(0xFFDCEFEA), width: 5),
-          ),
-          child: Text(app.name.split(RegExp(r'[\s-]+')).where((e) => e.isNotEmpty).take(2).map((e) => e[0]).join(), style: ts(21, weight: FontWeight.w800, color: Colors.white)),
-        ),
-        const SizedBox(height: 11),
-        Text(app.name, style: ts(18)),
-        const SizedBox(height: 4),
-        Text('Оршин суугч · 2024 оноос', style: ts(9, color: AppColors.muted)),
-        Container(
-          width: double.infinity,
-          margin: const EdgeInsets.only(top: 22, bottom: 13),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: AppColors.mint, borderRadius: BorderRadius.circular(14)),
-          child: Row(
-            children: [
-              const Ico(AppIcon.building, color: AppColors.teal),
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('БҮРТГЭЛТЭЙ ХАЯГ', style: ts(7, weight: FontWeight.w800, color: AppColors.teal, ls: .08)),
-                  const SizedBox(height: 3),
-                  Text('12-р байр, 2-р орц, 42 тоот', style: ts(10, weight: FontWeight.w700)),
-                ],
-              ),
-            ],
-          ),
-        ),
-        Container(
-          width: double.infinity,
-          decoration: cardBox(),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(15),
-            child: Column(
-              children: [
-                for (var i = 0; i < items.length; i++)
-                  Tap(onTap: () => openItem(context, i), child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      border: i == items.length - 1 ? null : const Border(bottom: BorderSide(color: AppColors.line)),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 33,
-                          height: 33,
-                          decoration: BoxDecoration(color: const Color(0xFFEEF6F4), borderRadius: BorderRadius.circular(10)),
-                          child: Center(child: Ico(items[i][1] as AppIcon, size: 19, color: AppColors.teal)),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(child: Text(items[i][0] as String, style: ts(10, weight: FontWeight.w700))),
-                        const Ico(AppIcon.chevron, size: 18, color: Color(0xFFA4B0B1)),
-                      ],
-                    ),
-                  )),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        TextButton(onPressed: () => logout(context), child: Text('Системээс гарах', style: ts(12, weight: FontWeight.w700, color: const Color(0xFFCF5C4B)))),
       ],
     );
   }
