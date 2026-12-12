@@ -7,6 +7,7 @@ import 'payment.dart';
 import 'screens.dart';
 import 'state.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 Future<List<String>?> ask(BuildContext context, String title, Map<String, String> fields, {bool secret = false}) {
   final v = Map.of(fields);
@@ -112,7 +113,7 @@ class ProfileScreen extends StatelessWidget {
         stat('${app.family.length}', 'Гэр бүл'),
       ]),
       const SizedBox(height: 14),
-      card([
+      Grid2([card([
         tile(Icons.person_outline, 'Хувийн мэдээлэл', () => edit(context),
             [app.u['email'], app.u['car']].where((e) => e != '').join(' · ')),
         tile(Icons.lock_outline, 'Нууц үг солих', () => password(context)),
@@ -138,7 +139,7 @@ class ProfileScreen extends StatelessWidget {
         tile(Icons.support_agent, 'Тусламж',
             () => info(context, 'Тусламж', 'СӨХ-ийн алба: 7000-0000 (жишээ дугаар)\nДаваа–Баасан 09:00–18:00')),
         tile(Icons.info_outline, 'Аппын тухай', () => info(context, 'СӨХ менежер', 'Хувилбар 1.0.0')),
-      ]),
+      ])]),
       TextButton.icon(onPressed: app.logout, icon: const Icon(Icons.logout), label: const Text('Системээс гарах')),
     ]);
   }

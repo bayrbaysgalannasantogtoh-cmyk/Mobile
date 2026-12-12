@@ -38,6 +38,7 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final List<dynamic> n = app.notices.isEmpty ? ['', 'Зарлал алга', '', today()] : app.notices.first;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -46,14 +47,14 @@ class HomeScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Column(
+            Expanded(child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Өглөөний мэнд,', style: ts(13, color: AppColors.muted)),
                 const SizedBox(height: 2),
                 Text(app.name.split(' ').first, style: ts(24, weight: FontWeight.w800, ls: -.03, height: 1.2)),
               ],
-            ),
+            )),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
@@ -208,9 +209,9 @@ class HomeScreen extends StatelessWidget {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text('18', style: ts(21, weight: FontWeight.w700, color: AppColors.coral, height: 1)),
+                      Text(n[3].split('.').last, style: ts(21, weight: FontWeight.w700, color: AppColors.coral, height: 1)),
                       const SizedBox(height: 4),
-                      Text('4 САР', style: ts(8, weight: FontWeight.w800, color: AppColors.coral, height: 1)),
+                      Text('${int.parse(n[3].split('.')[1])} САР', style: ts(8, weight: FontWeight.w800, color: AppColors.coral, height: 1)),
                     ],
                   ),
                 ),
@@ -219,12 +220,12 @@ class HomeScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('ЧУХАЛ', style: ts(7, weight: FontWeight.w800, color: AppColors.coral, ls: .08)),
+                      Text(n[0], style: ts(7, weight: FontWeight.w800, color: AppColors.coral, ls: .08)),
                       const SizedBox(height: 3),
-                      Text('Халуун ус түр хязгаарлана', style: ts(12, weight: FontWeight.w800)),
+                      Text(n[1], style: ts(12, weight: FontWeight.w800)),
                       const SizedBox(height: 3),
                       Text(
-                        'Засвар үйлчилгээний улмаас 4-р сарын 20-ны 10:00–16:00 цагийн хооронд...',
+                        n[2],
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: ts(9, color: AppColors.muted),
@@ -520,9 +521,9 @@ class _RequestsScreenState extends State<RequestsScreen> {
           selected: tab, onSelect: (i) => setState(() => tab = i), badge: '${app.requests.where((r) => !r.done).length}'),
       const SizedBox(height: 14),
       if (list.isEmpty) Center(child: Text('Хүсэлт алга', style: ts(12, color: AppColors.muted))),
-      for (final r in list)
+      Grid2([for (final r in list)
         Padding(
-          padding: const EdgeInsets.only(bottom: 12),
+          padding: EdgeInsets.zero,
           child: Tap(
             onTap: () => detail(r),
             child: Container(
@@ -537,7 +538,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
               ]),
             ),
           ),
-        ),
+        )]),
     ]);
   }
 }
@@ -737,15 +738,10 @@ class _NoticesScreenState extends State<NoticesScreen> {
         const PageIntro('Зарлал', 'СӨХ-өөс хүргэж буй мэдээлэл'),
         _Tabs(const ['Бүгд', 'Чухал', 'Ердийн'], selected: tab, onSelect: (i) => setState(() => tab = i)),
         const SizedBox(height: 14),
-        if (tab != 2) _article('ЧУХАЛ', 'Халуун ус түр хязгаарлана',
-            'Засвар үйлчилгээний улмаас 4-р сарын 20-ны 10:00–16:00 цагийн хооронд халуун ус хязгаарлана.', '4-р сарын 18 · 10:24',
-            featured: true),
-        const SizedBox(height: 12),
-        if (tab != 1) _article('МЭДЭЭЛЭЛ', 'Их цэвэрлэгээний өдөрлөг',
-            'Энэ Бямба гарагт байрны гадна талбайн бүх нийтийн цэвэрлэгээтэй.', '4-р сарын 16 · 15:08'),
-        const SizedBox(height: 12),
-        if (tab != 1) _article('САНУУЛГА', 'Автомашины зогсоолын шугам',
-            'Шугам шинэчлэх тул тэмдэглэгээтэй хэсэгт машинаа байршуулахгүй байна уу.', '4-р сарын 14 · 09:10'),
+        Grid2([
+          for (final n in app.notices.where((n) => tab == 0 || (tab == 1) == (n[0] == 'ЧУХАЛ')))
+            _article(n[0], n[1], n[2], n[3], featured: n[0] == 'ЧУХАЛ'),
+        ]),
       ],
     );
   }

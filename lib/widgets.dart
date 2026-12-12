@@ -304,3 +304,15 @@ class DashedRRectPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant DashedRRectPainter old) => old.color != color || old.radius != radius;
 }
+
+/// Өргөн дэлгэцэд 2 багана, утсанд 1 багана.
+class Grid2 extends StatelessWidget {
+  const Grid2(this.children, {super.key});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final width = c.maxWidth >= 640 ? (c.maxWidth - 12) / 2 : c.maxWidth;
+        return Wrap(spacing: 12, runSpacing: 12, children: [for (final x in children) SizedBox(width: width, child: x)]);
+      });
+}

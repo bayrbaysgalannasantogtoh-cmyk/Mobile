@@ -5,8 +5,8 @@ import 'state.dart';
 import 'theme.dart';
 
 const banks = [
-  ('Хаан банк', Color(0xFF0A7D3C)), ('Голомт банк', Color(0xFF1D4F9C)), ('ХХБ', Color(0xFF0B3C73)),
-  ('Төрийн банк', Color(0xFFC62828)), ('Хас банк', Color(0xFFD99400)), ('М банк', Color(0xFF15855A)),
+  ('Хаан банк', 'khan', Color(0xFF0A7D3C)), ('Голомт банк', 'golomt', Color(0xFF1D4F9C)), ('ХХБ', 'tdb', Color(0xFF0B3C73)),
+  ('Төрийн банк', 'state', Color(0xFFC62828)), ('Хас банк', 'xac', Color(0xFFD99400)), ('М банк', 'mbank', Color(0xFF15855A)),
 ];
 
 /// QPay маягийн ТУРШИЛТЫН төлбөр: QR, банк сонгох, баримт.
@@ -98,7 +98,11 @@ class _PayPageState extends State<PayPage> {
                   child: Ink(
                     decoration: cardBox(),
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      CircleAvatar(backgroundColor: b.$2, child: Text(b.$1[0], style: ts(15, color: Colors.white))),
+                      Image.asset('assets/banks/${b.$2}.png',
+                          width: 40,
+                          height: 40,
+                          errorBuilder: (_, __, ___) =>
+                              CircleAvatar(backgroundColor: b.$3, child: Text(b.$1[0], style: ts(15, color: Colors.white)))),
                       const SizedBox(height: 8),
                       Text(b.$1, style: ts(10, weight: FontWeight.w700)),
                     ]),

@@ -1,9 +1,7 @@
 // ignore_for_file: prefer_const_constructors
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import 'admin.dart';
 import 'login_screen.dart';
 import 'profile.dart';
 import 'screens.dart';
@@ -14,7 +12,6 @@ import 'widgets.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await app.init();
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent));
   runApp(const SokhApp());
 }
 
@@ -22,22 +19,30 @@ class SokhApp extends StatelessWidget {
   const SokhApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'СӨХ менежер',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: AppColors.paper,
-        colorScheme: ColorScheme.fromSeed(seedColor: AppColors.teal),
-        textSelectionTheme: const TextSelectionThemeData(cursorColor: AppColors.teal),
-      ),
-      home: ListenableBuilder(
-        listenable: app,
-        builder: (context, _) => app.loggedIn ? AppShell() : const LoginScreen(),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'СӨХ менежер',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          useMaterial3: true,
+          scaffoldBackgroundColor: AppColors.paper,
+          colorScheme: ColorScheme.fromSeed(seedColor: AppColors.teal),
+          filledButtonTheme: FilledButtonThemeData(
+              style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.all(15),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)))),
+        ),
+        // Жижиг фонтыг бүх төхөөрөмж дээр уншигдахуйц болгоно
+        builder: (context, child) {
+          final mq = MediaQuery.of(context);
+          final k = mq.size.shortestSide >= 600 ? 1.25 : 1.1;
+          final user = mq.textScaler.scale(1).clamp(1.0, 1.2);
+          return MediaQuery(data: mq.copyWith(textScaler: TextScaler.linear(k * user)), child: child!);
+        },
+        home: ListenableBuilder(
+          listenable: app,
+          builder: (context, _) => !app.loggedIn ? const LoginScreen() : (app.isAdmin ? AdminScreen() : AppShell()),
+        ),
+      );
 }
 
 class AppShell extends StatefulWidget {
@@ -49,10 +54,11 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   String page = 'home';
-  bool toast = false;
-  Timer? _toastTimer;
 
-  static const rootPages = ['home', 'payments', 'requests', 'notices', 'profile'];
+  static const titles = {
+    'payments': 'Төлбөр', 'requests': 'Засварын хүсэлт', 'notices': 'Зарлал, мэдээлэл', 'profile': 'Миний профайл',
+    'new-request': 'Шинэ хүсэлт', 'poll': 'Санал хураалт', 'report': 'Санхүүгийн тайлан',
+  };
   static const subPages = ['new-request', 'poll', 'report'];
 
   void open(String next) {
@@ -60,141 +66,80 @@ class _AppShellState extends State<AppShell> {
     setState(() => page = next);
   }
 
-  void _submitRequest() {
-    _toastTimer?.cancel();
-    setState(() {
-      toast = true;
-      page = 'requests';
-    });
-    _toastTimer = Timer(const Duration(milliseconds: 2800), () {
-      if (mounted) setState(() => toast = false);
-    });
+  void _submitted() {
+    open('requests');
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Хүсэлт амжилттай илгээгдлээ'), behavior: SnackBarBehavior.floating));
   }
 
-  @override
-  void dispose() {
-    _toastTimer?.cancel();
-    super.dispose();
-  }
-
-  Widget _content() {
-    switch (page) {
-      case 'home':
-        return HomeScreen(open: open);
-      case 'payments':
-        return PaymentsScreen();
-      case 'requests':
-        return RequestsScreen(open: open);
-      case 'notices':
-        return NoticesScreen();
-      case 'profile':
-        return ProfileScreen();
-      case 'new-request':
-        return NewRequestScreen(done: _submitRequest);
-      case 'poll':
-        return PollScreen();
-      default:
-        return ReportScreen();
-    }
-  }
-
-  ({String? title, bool back, String backTo}) _headerInfo() {
-    switch (page) {
-      case 'payments':
-        return (title: 'Төлбөр', back: false, backTo: 'home');
-      case 'requests':
-        return (title: 'Засварын хүсэлт', back: false, backTo: 'home');
-      case 'notices':
-        return (title: 'Зарлал, мэдээлэл', back: false, backTo: 'home');
-      case 'profile':
-        return (title: 'Миний профайл', back: false, backTo: 'home');
-      case 'new-request':
-        return (title: 'Шинэ хүсэлт', back: true, backTo: 'requests');
-      case 'poll':
-        return (title: 'Санал хураалт', back: true, backTo: 'home');
-      case 'report':
-        return (title: 'Санхүүгийн тайлан', back: true, backTo: 'home');
-      default:
-        return (title: null, back: false, backTo: 'home');
-    }
-  }
+  Widget _content() => switch (page) {
+        'home' => HomeScreen(open: open),
+        'payments' => PaymentsScreen(),
+        'requests' => RequestsScreen(open: open),
+        'notices' => NoticesScreen(),
+        'profile' => ProfileScreen(),
+        'new-request' => NewRequestScreen(done: _submitted),
+        'poll' => PollScreen(),
+        _ => ReportScreen(),
+      };
 
   @override
   Widget build(BuildContext context) {
-    final header = _headerInfo();
-    final showNav = !subPages.contains(page);
-    final rootPage = rootPages.contains(page) ? page : 'home';
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.width >= 700 && size.height >= 500; // таблет, компьютер
+    final extended = size.width >= 1100;
+    final sub = subPages.contains(page);
+    final backTo = page == 'new-request' ? 'requests' : 'home';
+    final root = sub ? (page == 'new-request' ? 'requests' : 'home') : page;
 
-    // Android-ийн буцах товч: апп хаахгүй, өмнөх хуудас руу буцна
     return PopScope(
       canPop: page == 'home',
       onPopInvoked: (didPop) {
-        if (!didPop) open(header.backTo);
+        if (!didPop) open(backTo);
       },
       child: Scaffold(
-      backgroundColor: AppColors.outerBg,
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 430),
-          child: Container(
-            color: AppColors.paper,
-            child: SafeArea(
-              bottom: false,
-              child: Stack(
-                children: [
-                  Column(
-                    children: [
-                      AppHeader(title: header.title, back: header.back, onBack: () => open(header.backTo), onBell: () => open('notices')),
-                      Expanded(
-                        child: SingleChildScrollView(
-                          key: ValueKey(page), // хуудас солигдох бүрд scroll дээш буцна
-                          padding: const EdgeInsets.fromLTRB(18, 22, 18, 24),
-                          child: _content(),
-                        ),
-                      ),
-                      if (showNav) BottomNav(active: rootPage, onSelect: open),
-                    ],
-                  ),
-                  if (toast)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 92,
+        body: SafeArea(
+          bottom: false,
+          child: Row(children: [
+            if (wide)
+              NavigationRail(
+                backgroundColor: Colors.white,
+                extended: extended,
+                labelType: extended ? NavigationRailLabelType.none : NavigationRailLabelType.all,
+                selectedIndex: navItems.indexWhere((n) => n.id == root),
+                onDestinationSelected: (i) => open(navItems[i].id),
+                destinations: [
+                  for (final n in navItems)
+                    NavigationRailDestination(
+                        icon: Ico(n.icon), selectedIcon: Ico(n.icon, color: AppColors.teal), label: Text(n.label)),
+                ],
+              ),
+            Expanded(
+              child: Column(children: [
+                AppHeader(title: titles[page], back: sub, onBack: () => open(backTo), onBell: () => open('notices')),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    layoutBuilder: (current, previous) =>
+                        Stack(fit: StackFit.expand, children: [...previous, if (current != null) current]),
+                    child: SingleChildScrollView(
+                      key: ValueKey(page),
+                      padding: EdgeInsets.all(wide ? 28 : 18),
                       child: Center(
-                        child: TweenAnimationBuilder<double>(
-                          tween: Tween(begin: 0, end: 1),
-                          duration: const Duration(milliseconds: 250),
-                          builder: (context, v, child) => Opacity(
-                            opacity: v,
-                            child: Transform.translate(offset: Offset(0, 8 * (1 - v)), child: child),
-                          ),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF163E3B),
-                              borderRadius: BorderRadius.circular(12),
-                              boxShadow: const [BoxShadow(color: Color.fromRGBO(0, 0, 0, .22), blurRadius: 25, offset: Offset(0, 8))],
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Ico(AppIcon.check, size: 18, color: Colors.white),
-                                const SizedBox(width: 7),
-                                Text('Хүсэлт амжилттай илгээгдлээ',
-                                    style: ts(10, weight: FontWeight.w700, color: Colors.white)),
-                              ],
-                            ),
-                          ),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 900),
+                          child: SizedBox(width: double.infinity, child: _content()),
                         ),
                       ),
                     ),
-                ],
-              ),
+                  ),
+                ),
+                if (!wide && !sub) BottomNav(active: root, onSelect: open),
+              ]),
             ),
-          ),
+          ]),
         ),
       ),
-    ),
     );
   }
 }

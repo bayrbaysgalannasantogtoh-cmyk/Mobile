@@ -33,6 +33,18 @@ class AppState extends ChangeNotifier {
   String? phone;
   List<Req> requests = [];
 
+  static const adminPhone = '99000000';
+  List<dynamic> notices = [];
+  bool get isAdmin => phone == adminPhone;
+  Iterable<MapEntry<String, dynamic>> get households => _users.entries.where((e) => e.key != adminPhone);
+
+  void publish(List<String> notice) => update(() {
+        notices.insert(0, notice);
+        for (final h in households) {
+          h.value['read'] = false;
+        }
+      });
+
   bool get loggedIn => phone != null;
   Map<String, dynamic> get u => _users[phone] as Map<String, dynamic>;
   String get name => u['name'];
@@ -75,6 +87,15 @@ class AppState extends ChangeNotifier {
           Req(238, 'Сантехник', 'Подвалд ус алдаж байна', '1-р орцны подвалд ус гоожсон.', '2026.04.18').toJson(),
         ];
     }
+    _users[adminPhone] ??= _new('СӨХ админ', '-', '-', _hash(adminPhone, 'admin1234'));
+    final saved = _prefs.getString('notices');
+    notices = saved != null
+        ? jsonDecode(saved)
+        : [
+            ['ЧУХАЛ', 'Халуун ус түр хязгаарлана', '4-р сарын 20-ны 10:00–16:00 цагт засвартай.', '2026.04.18'],
+            ['МЭДЭЭЛЭЛ', 'Их цэвэрлэгээний өдөрлөг', 'Энэ Бямба гарагт гадна талбайн цэвэрлэгээтэй.', '2026.04.16'],
+            ['САНУУЛГА', 'Зогсоолын шугам', 'Тэмдэглэгээтэй хэсэгт машинаа байршуулахгүй байна уу.', '2026.04.14'],
+          ];
     final session = _prefs.getString('session');
     if (session != null && _users.containsKey(session)) _load(session);
   }
@@ -87,6 +108,7 @@ class AppState extends ChangeNotifier {
   void _save() {
     if (loggedIn) u['requests'] = [for (final r in requests) r.toJson()];
     _prefs.setString('users', jsonEncode(_users));
+    _prefs.setString('notices', jsonEncode(notices));
   }
 
   void update(VoidCallback change) {
