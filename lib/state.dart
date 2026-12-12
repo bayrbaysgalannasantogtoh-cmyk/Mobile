@@ -139,6 +139,12 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  /// Админ: айлын нууц үгийг туршилтын нууц үг болгож сэргээнэ.
+  void resetPassword(String p) => update(() => _users[p]['pass'] = _hash(p, demoPass));
+
+  /// Админ: айлыг бүх мэдээлэлтэй нь устгана.
+  void removeHousehold(String p) => update(() => _users.remove(p));
+
   void logout() {
     phone = null;
     requests = [];
