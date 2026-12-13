@@ -14,16 +14,24 @@ class _LoginScreenState extends State<LoginScreen> {
   final form = GlobalKey<FormState>();
   String phone = '', pass = '';
   String? error;
-  bool hide = true, register = false;
+  bool hide = true, register = false, busy = false;
   String name = '', building = '', door = '';
 
-  void submit() {
-    if (!form.currentState!.validate()) return;
-    if (register) {
-      final e = app.register(phone.trim(), pass, name.trim(), building.trim(), door.trim());
-      if (e != null) setState(() => error = e);
-    } else if (!app.login(phone.trim(), pass)) {
-      setState(() => error = 'Утасны дугаар эсвэл нууц үг буруу байна');
+  Future<void> submit() async {
+    if (busy || !form.currentState!.validate()) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    final e = register
+        ? await app.register(phone.trim(), pass, name.trim(), building.trim(), door.trim())
+        : await app.login(phone.trim(), pass);
+    // амжилттай нэвтэрвэл энэ дэлгэц солигдож устсан байна
+    if (mounted) {
+      setState(() {
+        busy = false;
+        error = e;
+      });
     }
   }
 
@@ -78,7 +86,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               onPressed: () => setState(() => hide = !hide))),
                       onChanged: (v) => pass = v,
                       onFieldSubmitted: (_) => submit(),
-                      validator: (v) => v!.length < 4 ? 'Нууц үг дор хаяж 4 тэмдэгт' : null,
+                      validator: (v) => v!.length < 6 ? 'Нууц үг дор хаяж 6 тэмдэгт' : null,
                     ),
                     if (register)
                       Padding(
@@ -92,9 +100,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       Padding(padding: const EdgeInsets.only(top: 10), child: Text(error!, style: ts(12, color: Colors.red))),
                     const SizedBox(height: 18),
                     FilledButton(
-                        onPressed: submit,
+                        onPressed: busy ? null : submit,
                         style: FilledButton.styleFrom(backgroundColor: AppColors.teal, padding: const EdgeInsets.all(15)),
-                        child: Text(register ? 'Бүртгүүлэх' : 'Нэвтрэх')),
+                        child: busy
+                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            : Text(register ? 'Бүртгүүлэх' : 'Нэвтрэх')),
                     TextButton(
                         onPressed: () => setState(() {
                               register = !register;
@@ -102,9 +112,6 @@ class _LoginScreenState extends State<LoginScreen> {
                               phone = pass = '';
                             }),
                         child: Text(register ? 'Бүртгэлтэй юу? Нэвтрэх' : 'Шинээр бүртгүүлэх')),
-                    const SizedBox(height: 12),
-                    if (!register) Text('Туршилтын эрх: ${AppState.demoPhone} / ${AppState.demoPass}',
-                        textAlign: TextAlign.center, style: ts(11, color: AppColors.muted)),
                   ]),
                 ),
               ),

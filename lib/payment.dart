@@ -40,8 +40,10 @@ class _PayPageState extends State<PayPage> {
     setState(() => busy = true);
     await Future<void>.delayed(const Duration(milliseconds: 1500));
     if (!mounted) return;
-    app.update(() => app.u['paid'] = <String, dynamic>{'bank': bank, 'date': today(), 'txn': invoice});
+    final e = await app.pay(bank, invoice);
+    if (!mounted) return;
     setState(() => busy = false);
+    if (e != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e)));
   }
 
   List<Widget> receipt() => [
@@ -50,9 +52,9 @@ class _PayPageState extends State<PayPage> {
         Center(child: Text('128,500₮', style: ts(32, weight: FontWeight.w800))),
         const Divider(height: 32),
         for (final e in {
-          'Гүйлгээ': app.paidInfo!['txn'],
-          'Банк': app.paidInfo!['bank'],
-          'Огноо': app.paidInfo!['date'],
+          'Гүйлгээ': app.paidInfo!.txn,
+          'Банк': app.paidInfo!.bank,
+          'Огноо': app.paidInfo!.date,
           'Төлөгч': app.name,
           'Хаяг': '${app.building}-р байр, ${app.door} тоот',
         }.entries)

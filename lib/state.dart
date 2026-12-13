@@ -1,66 +1,164 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-String today() {
-  final d = DateTime.now();
-  return '${d.year}.${'${d.month}'.padLeft(2, '0')}.${'${d.day}'.padLeft(2, '0')}';
-}
+import 'supabase_config.dart';
+
+SupabaseClient get db => Supabase.instance.client;
+
+String _two(int n) => n.toString().padLeft(2, '0');
+String fmtDate(DateTime d) => '${d.year}.${_two(d.month)}.${_two(d.day)}';
+
+// ───────────────────────── Загварууд (хүснэгтийн мөр) ─────────────────────────
 
 class Req {
-  Req(this.id, this.category, this.title, this.body, this.date, {this.status = 'Хүлээн авсан', this.image});
+  Req({
+    required this.id,
+    required this.userId,
+    required this.category,
+    required this.title,
+    required this.body,
+    required this.date,
+    required this.status,
+    this.imageUrl,
+  });
   final int id;
+  final String userId;
   final String category, title, body, date;
-  final Uint8List? image;
+  final String? imageUrl;
   String status;
   bool get done => status == 'Дууссан';
 
-  List<dynamic> toJson() => [id, category, title, body, date, status, image == null ? null : base64Encode(image!)];
-  static Req from(dynamic j) =>
-      Req(j[0], j[1], j[2], j[3], j[4], status: j[5], image: j[6] == null ? null : base64Decode(j[6]));
+  factory Req.fromRow(Map<String, dynamic> r) => Req(
+        id: r['id'] as int,
+        userId: r['user_id'] as String,
+        category: r['category'] as String,
+        title: r['title'] as String,
+        body: r['body'] as String,
+        date: fmtDate(DateTime.parse(r['created_at'] as String).toLocal()),
+        status: r['status'] as String,
+        imageUrl: r['image_url'] as String?,
+      );
 }
 
-/// Өгөгдөл утсанд хадгалагдана. Өөрчлөхдөө app.update(...) дуудна.
+class Member {
+  Member(this.id, this.name, this.relation);
+  final int id;
+  final String name, relation;
+  String get label => relation.isEmpty ? name : '$name · $relation';
+}
+
+class Payment {
+  Payment(this.id, this.period, this.amount, this.bank, this.txn, this.date);
+  final int id, amount;
+  final String period, bank, txn, date;
+
+  factory Payment.fromRow(Map<String, dynamic> r) => Payment(
+        r['id'] as int,
+        r['period'] as String,
+        r['amount'] as int,
+        r['bank'] as String,
+        r['txn'] as String,
+        (r['paid_at'] as String).replaceAll('-', '.'),
+      );
+}
+
+class Notice {
+  Notice(this.id, this.category, this.title, this.body, this.at);
+  final int id;
+  final String category;
+  String title, body;
+  final DateTime at;
+  bool get important => category == 'ЧУХАЛ';
+  String get day => '${at.day}';
+  String get monthLabel => '${at.month} САР';
+  String get dateLabel => '${at.month}-р сарын ${at.day} · ${_two(at.hour)}:${_two(at.minute)}';
+
+  factory Notice.fromRow(Map<String, dynamic> r) => Notice(
+        r['id'] as int,
+        r['category'] as String,
+        r['title'] as String,
+        r['body'] as String,
+        DateTime.parse(r['created_at'] as String).toLocal(),
+      );
+}
+
+/// Админ: бүртгэлтэй айл + энэ сарын төлбөр.
+class Household {
+  Household({required this.id, required this.phone, required this.name, required this.building, required this.door});
+  final String id, phone, name, building, door;
+  Payment? payment;
+  bool get paid => payment != null;
+}
+
+class PollOption {
+  PollOption(this.id, this.label, this.votes);
+  final int id, votes;
+  final String label;
+}
+
+// ───────────────────────── Апп-ын төлөв ─────────────────────────
+
+/// Бүх өгөгдөл Supabase (PostgreSQL) дээр хадгалагдана.
+/// Өөрчлөх метод бүр `Future<String?>` буцаана: null = амжилттай, эс бөгөөс алдааны мессеж.
 class AppState extends ChangeNotifier {
-  static const demoPhone = '99112233';
-  static const demoPass = '1234';
+  static const period = '2026 оны 4-р сар';
+  static const amount = 128500;
+  static const resetPass = '123456'; // админ нууц үг сэргээхэд өгөх нууц үг
 
-  late SharedPreferences _prefs;
-  Map<String, dynamic> _users = {};
-  String? phone;
+  Map<String, dynamic>? _p; // profiles хүснэгтийн миний мөр
   List<Req> requests = [];
+  List<Member> family = [];
+  Map<String, bool> settings = {};
+  List<Payment> payments = [];
+  List<Notice> notices = [];
 
-  static const adminPhone = '99000000';
-  List<dynamic> notices = [];
-  bool get isAdmin => phone == adminPhone;
-  Iterable<MapEntry<String, dynamic>> get households => _users.entries.where((e) => e.key != adminPhone);
+  // админы харах өгөгдөл
+  List<Household> households = [];
+  List<Req> allRequests = [];
 
-  void publish(List<String> notice) => update(() {
-        notices.insert(0, notice);
-        for (final h in households) {
-          h.value['read'] = false;
-        }
-      });
+  int? pollId;
+  String pollTitle = '';
+  DateTime? pollEnds;
+  List<PollOption> pollOptions = [];
+  int? myVoteOptionId;
 
-  bool get loggedIn => phone != null;
-  Map<String, dynamic> get u => _users[phone] as Map<String, dynamic>;
-  String get name => u['name'];
-  set name(String v) => u['name'] = v;
-  String get building => u['building'];
-  String get door => u['door'];
-  List<dynamic> get family => u['family'];
-  Map<String, dynamic> get settings => u['settings'];
-  Map<String, dynamic>? get paidInfo => u['paid'];
+  // ── getter-үүд ──
+  bool get loggedIn => _p != null;
+  String get uid => db.auth.currentUser!.id;
+  String get phone => _p!['phone'] as String;
+  String get name => _p!['name'] as String;
+  String get building => _p!['building'] as String;
+  String get door => _p!['door'] as String;
+  String get email => (_p!['email'] ?? '') as String;
+  String get car => (_p!['car'] ?? '') as String;
+  String? get avatarUrl => _p!['avatar_url'] as String?;
+  bool get isAdmin => _p?['is_admin'] == true;
+
+  /// Хамгийн сүүлийн зарлалыг уншсан эсэх (profiles.notices_seen_at-тай харьцуулна)
+  bool get noticesRead {
+    if (_p == null || notices.isEmpty) return true;
+    final raw = _p!['notices_seen_at'] as String?;
+    if (raw == null) return false;
+    return !notices.first.at.isAfter(DateTime.parse(raw));
+  }
+
+  Household? owner(Req r) {
+    for (final h in households) {
+      if (h.id == r.userId) return h;
+    }
+    return null;
+  }
+
+  Payment? get paidInfo {
+    for (final p in payments) {
+      if (p.period == period) return p;
+    }
+    return null;
+  }
+
   bool get paid => paidInfo != null;
-  int? get vote => u['vote'];
-  set vote(int? v) => u['vote'] = v;
-  bool get noticesRead => u['read'] == true;
-  set noticesRead(bool v) => u['read'] = v;
-  int get nextId => u['next'];
-  set nextId(int v) => u['next'] = v;
 
   Req? get latest {
     for (final r in requests) {
@@ -69,88 +167,340 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
-  String _hash(String p, String pw) => sha256.convert(utf8.encode('$p:$pw')).toString();
+  Notice? get latestNotice => notices.isEmpty ? null : notices.first;
 
-  Map<String, dynamic> _new(String name, String building, String door, String pass) => {
-        'name': name, 'building': building, 'door': door, 'pass': pass, 'email': '', 'car': '', 'next': 242,
-        'family': <dynamic>[], 'requests': <dynamic>[],
-        'settings': <String, dynamic>{'Төлбөрийн сануулга': true, 'Хүсэлтийн явц': true, 'Шинэ зарлал': true},
-      };
+  bool get voted => myVoteOptionId != null;
+  int get pollTotal => pollOptions.fold(0, (a, o) => a + o.votes);
+  String get pollTimeLeft {
+    if (pollEnds == null) return '';
+    final d = pollEnds!.difference(DateTime.now());
+    if (d.isNegative) return 'Дууссан';
+    return d.inDays >= 1 ? '${d.inDays} хоног үлдсэн' : '${d.inHours} цаг үлдсэн';
+  }
 
-  Future<void> init() async {
-    _prefs = await SharedPreferences.getInstance();
-    _users = jsonDecode(_prefs.getString('users') ?? '{}');
-    if (!_users.containsKey(demoPhone)) {
-      _users[demoPhone] = _new('Бат-Эрдэнэ Ганболд', '12', '42', _hash(demoPhone, demoPass))
-        ..['requests'] = [
-          Req(241, 'Цахилгаан', 'Орцны гэрэл асахгүй байна', '2-р давхрын шатны гэрэл 2 хоног асахгүй байна.', '2026.04.19', status: 'Засаж байна').toJson(),
-          Req(238, 'Сантехник', 'Подвалд ус алдаж байна', '1-р орцны подвалд ус гоожсон.', '2026.04.18').toJson(),
-        ];
+  // ── туслах ──
+  String _email(String phone) => '$phone@sokh.app'; // утасны дугаараар нэвтрэхийн тулд
+
+  Future<String?> _guard(Future<void> Function() f) async {
+    try {
+      await f();
+      return null;
+    } on AuthException catch (e) {
+      final m = e.message.toLowerCase();
+      if (m.contains('invalid login')) return 'Утасны дугаар эсвэл нууц үг буруу байна';
+      if (m.contains('already registered')) return 'Энэ дугаар бүртгэлтэй байна';
+      return e.message;
+    } on PostgrestException catch (e) {
+      return e.message;
+    } on StorageException catch (e) {
+      return e.message;
+    } catch (e) {
+      return 'Холболтын алдаа: $e';
     }
-    _users[adminPhone] ??= _new('СӨХ админ', '-', '-', _hash(adminPhone, 'admin1234'));
-    final saved = _prefs.getString('notices');
-    notices = saved != null
-        ? jsonDecode(saved)
-        : [
-            ['ЧУХАЛ', 'Халуун ус түр хязгаарлана', '4-р сарын 20-ны 10:00–16:00 цагт засвартай.', '2026.04.18'],
-            ['МЭДЭЭЛЭЛ', 'Их цэвэрлэгээний өдөрлөг', 'Энэ Бямба гарагт гадна талбайн цэвэрлэгээтэй.', '2026.04.16'],
-            ['САНУУЛГА', 'Зогсоолын шугам', 'Тэмдэглэгээтэй хэсэгт машинаа байршуулахгүй байна уу.', '2026.04.14'],
-          ];
-    final session = _prefs.getString('session');
-    if (session != null && _users.containsKey(session)) _load(session);
   }
 
-  void _load(String p) {
-    phone = p;
-    requests = [for (final j in u['requests']) Req.from(j)];
+  // ── эхлүүлэлт ──
+  Future<void> init() async {
+    await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
+    if (db.auth.currentSession != null) {
+      try {
+        await _load();
+      } catch (_) {
+        await db.auth.signOut();
+      }
+    }
   }
 
-  void _save() {
-    if (loggedIn) u['requests'] = [for (final r in requests) r.toJson()];
-    _prefs.setString('users', jsonEncode(_users));
-    _prefs.setString('notices', jsonEncode(notices));
-  }
-
-  void update(VoidCallback change) {
-    change();
-    _save();
+  /// Нэвтэрсэн хэрэглэгчийн бүх өгөгдлийг DB-ээс уншина (RLS нь зөвхөн өөрийнхийг буцаана).
+  Future<void> _load() async {
+    final res = await Future.wait<dynamic>([
+      db.from('profiles').select().eq('id', uid).single(),
+      db.from('requests').select().eq('user_id', uid).order('created_at', ascending: false),
+      db.from('family_members').select().order('id'),
+      db.from('user_settings').select().order('key'),
+      db.from('payments').select().eq('user_id', uid).order('paid_at', ascending: false).order('id', ascending: false),
+      db.from('notices').select().order('created_at', ascending: false),
+    ]);
+    _p = Map<String, dynamic>.from(res[0] as Map);
+    requests = [for (final r in res[1] as List) Req.fromRow(Map<String, dynamic>.from(r as Map))];
+    family = [for (final r in res[2] as List) Member(r['id'] as int, r['name'] as String, (r['relation'] ?? '') as String)];
+    settings = {for (final r in res[3] as List) r['key'] as String: r['value'] as bool};
+    payments = [for (final r in res[4] as List) Payment.fromRow(Map<String, dynamic>.from(r as Map))];
+    notices = [for (final r in res[5] as List) Notice.fromRow(Map<String, dynamic>.from(r as Map))];
+    await _loadPoll();
+    if (isAdmin) await _loadAdmin();
     notifyListeners();
   }
 
-  bool login(String p, String pw) {
-    if (_users[p]?['pass'] != _hash(p, pw)) return false;
-    _load(p);
-    _prefs.setString('session', p);
-    notifyListeners();
-    return true;
+  Future<List<Notice>> _fetchNotices() async {
+    final rows = await db.from('notices').select().order('created_at', ascending: false);
+    return [for (final r in rows) Notice.fromRow(Map<String, dynamic>.from(r))];
   }
 
-  String? register(String p, String pw, String name, String building, String door) {
-    if (_users.containsKey(p)) return 'Энэ дугаар бүртгэлтэй байна';
-    _users[p] = _new(name, building, door, _hash(p, pw));
-    _prefs.setString('users', jsonEncode(_users));
-    login(p, pw);
-    return null;
+  Future<void> _loadAdmin() async {
+    final res = await Future.wait<dynamic>([
+      db.from('profiles').select().eq('is_admin', false).order('name'),
+      db.from('requests').select().order('created_at', ascending: false),
+      db.from('payments').select().eq('period', period),
+    ]);
+    households = [
+      for (final r in res[0] as List)
+        Household(
+          id: r['id'] as String,
+          phone: r['phone'] as String,
+          name: r['name'] as String,
+          building: r['building'] as String,
+          door: r['door'] as String,
+        )
+    ];
+    final paidBy = {
+      for (final r in res[2] as List) r['user_id'] as String: Payment.fromRow(Map<String, dynamic>.from(r as Map)),
+    };
+    for (final h in households) {
+      h.payment = paidBy[h.id];
+    }
+    allRequests = [for (final r in res[1] as List) Req.fromRow(Map<String, dynamic>.from(r as Map))];
   }
 
-  bool changePassword(String old, String next) {
-    if (u['pass'] != _hash(phone!, old) || next.length < 4) return false;
-    update(() => u['pass'] = _hash(phone!, next));
-    return true;
+  /// Өгөгдлийг DB-ээс дахин уншина (админ шинэ хүсэлт, төлбөрийг харахад ашиглана).
+  Future<String?> refresh() => _guard(_load);
+
+  Future<void> _loadPoll() async {
+    final poll = await db.from('polls').select().eq('is_active', true).order('id', ascending: false).limit(1).maybeSingle();
+    if (poll == null) {
+      pollId = null;
+      pollOptions = [];
+      myVoteOptionId = null;
+      return;
+    }
+    final id = poll['id'] as int;
+    pollId = id;
+    pollTitle = poll['title'] as String;
+    pollEnds = poll['ends_at'] == null ? null : DateTime.parse(poll['ends_at'] as String).toLocal();
+    final rows = await db.rpc('get_poll_results', params: {'p_poll_id': id}) as List;
+    pollOptions = [for (final r in rows) PollOption(r['option_id'] as int, r['label'] as String, (r['votes'] as num).toInt())];
+    final mine = await db.from('poll_votes').select('option_id').eq('poll_id', id).maybeSingle();
+    myVoteOptionId = mine?['option_id'] as int?;
   }
 
-  /// Админ: айлын нууц үгийг туршилтын нууц үг болгож сэргээнэ.
-  void resetPassword(String p) => update(() => _users[p]['pass'] = _hash(p, demoPass));
+  // ── нэвтрэлт (Supabase Auth) ──
+  Future<String?> login(String phone, String pw) => _guard(() async {
+        await db.auth.signInWithPassword(email: _email(phone), password: pw);
+        await _load();
+      });
 
-  /// Админ: айлыг бүх мэдээлэлтэй нь устгана.
-  void removeHousehold(String p) => update(() => _users.remove(p));
+  Future<String?> register(String phone, String pw, String name, String building, String door) => _guard(() async {
+        final res = await db.auth.signUp(
+          email: _email(phone),
+          password: pw,
+          // profiles мөрийг DB дахь trigger (handle_new_user) эдгээрээс автоматаар үүсгэнэ
+          data: {'phone': phone, 'name': name, 'building': building, 'door': door},
+        );
+        if (res.session == null) {
+          throw const AuthException(
+              'Supabase дээр "Confirm email"-ийг унтраана уу (Authentication → Providers → Email).');
+        }
+        await _load();
+      });
 
-  void logout() {
-    phone = null;
+  Future<String?> changePassword(String old, String next) async {
+    if (next.length < 6) return 'Шинэ нууц үг 6-аас доошгүй тэмдэгттэй байх ёстой.';
+    try {
+      await db.auth.signInWithPassword(email: _email(phone), password: old);
+    } on AuthException {
+      return 'Хуучин нууц үг буруу байна.';
+    } catch (_) {
+      return 'Холболтын алдаа.';
+    }
+    return _guard(() async {
+      await db.auth.updateUser(UserAttributes(password: next));
+    });
+  }
+
+  Future<void> logout() async {
+    await db.auth.signOut();
+    _p = null;
     requests = [];
-    _prefs.remove('session');
+    family = [];
+    settings = {};
+    payments = [];
+    notices = [];
+    households = [];
+    allRequests = [];
+    pollId = null;
+    pollOptions = [];
+    myVoteOptionId = null;
     notifyListeners();
   }
+
+  // ── профайл ──
+  Future<String?> updateProfile({
+    required String name,
+    required String email,
+    required String building,
+    required String door,
+    required String car,
+  }) =>
+      _guard(() async {
+        final v = {'name': name, 'email': email, 'building': building, 'door': door, 'car': car};
+        await db.from('profiles').update(v).eq('id', uid);
+        _p!.addAll(v);
+        notifyListeners();
+      });
+
+  Future<String?> setAvatar(Uint8List bytes) => _guard(() async {
+        final path = '$uid/avatar.jpg';
+        await db.storage
+            .from('avatars')
+            .uploadBinary(path, bytes, fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: true));
+        // кэшээс зайлсхийхийн тулд хувилбарын дугаар залгана
+        final url = '${db.storage.from('avatars').getPublicUrl(path)}?v=${DateTime.now().millisecondsSinceEpoch}';
+        await db.from('profiles').update({'avatar_url': url}).eq('id', uid);
+        _p!['avatar_url'] = url;
+        notifyListeners();
+      });
+
+  Future<void> markNoticesRead() async {
+    if (_p == null || notices.isEmpty || noticesRead) return;
+    final ts = notices.first.at.toUtc().toIso8601String();
+    _p!['notices_seen_at'] = ts;
+    notifyListeners();
+    try {
+      await db.from('profiles').update({'notices_seen_at': ts}).eq('id', uid);
+    } catch (_) {}
+  }
+
+  /// Мэдээ хуудас нээхэд: шинэ зарлалуудыг татаад уншсанд тооцно.
+  Future<void> openNotices() async {
+    try {
+      notices = await _fetchNotices();
+      notifyListeners();
+    } catch (_) {}
+    await markNoticesRead();
+  }
+
+  // ── засварын хүсэлт ──
+  Future<String?> addRequest(String category, String title, String body, Uint8List? image) => _guard(() async {
+        String? url;
+        if (image != null) {
+          final path = '$uid/${DateTime.now().millisecondsSinceEpoch}.jpg';
+          await db.storage
+              .from('request-images')
+              .uploadBinary(path, image, fileOptions: const FileOptions(contentType: 'image/jpeg'));
+          url = db.storage.from('request-images').getPublicUrl(path);
+        }
+        final row = await db
+            .from('requests')
+            .insert({'category': category, 'title': title, 'body': body, 'image_url': url})
+            .select()
+            .single();
+        requests.insert(0, Req.fromRow(Map<String, dynamic>.from(row)));
+        notifyListeners();
+      });
+
+  Future<String?> completeRequest(Req r) => _guard(() async {
+        await db.from('requests').update({'status': 'Дууссан'}).eq('id', r.id);
+        r.status = 'Дууссан';
+        notifyListeners();
+      });
+
+  // ── гэр бүлийн гишүүд ──
+  Future<String?> addMember(String name, String relation) => _guard(() async {
+        final row = await db.from('family_members').insert({'name': name, 'relation': relation}).select().single();
+        family.add(Member(row['id'] as int, row['name'] as String, (row['relation'] ?? '') as String));
+        notifyListeners();
+      });
+
+  Future<String?> removeMember(Member m) => _guard(() async {
+        await db.from('family_members').delete().eq('id', m.id);
+        family.removeWhere((x) => x.id == m.id);
+        notifyListeners();
+      });
+
+  // ── тохиргоо ──
+  Future<String?> setSetting(String key, bool value) => _guard(() async {
+        await db.from('user_settings').upsert({'user_id': uid, 'key': key, 'value': value});
+        settings[key] = value;
+        notifyListeners();
+      });
+
+  // ── төлбөр (ТУРШИЛТЫН) ──
+  Future<String?> pay(String bank, String txn) => _guard(() async {
+        final row = await db
+            .from('payments')
+            .insert({'period': period, 'amount': amount, 'bank': bank, 'txn': txn})
+            .select()
+            .single();
+        payments.insert(0, Payment.fromRow(Map<String, dynamic>.from(row)));
+        notifyListeners();
+      });
+
+  // ───────────────── АДМИН ─────────────────
+  Future<String?> setRequestStatus(Req r, String status) => _guard(() async {
+        await db.from('requests').update({'status': status}).eq('id', r.id);
+        r.status = status;
+        notifyListeners();
+      });
+
+  Future<String?> publishNotice(String category, String title, String body) => _guard(() async {
+        final row = await db.from('notices').insert({'category': category, 'title': title, 'body': body}).select().single();
+        notices.insert(0, Notice.fromRow(Map<String, dynamic>.from(row)));
+        notifyListeners();
+      });
+
+  Future<String?> editNotice(Notice n, String title, String body) => _guard(() async {
+        await db.from('notices').update({'title': title, 'body': body}).eq('id', n.id);
+        n.title = title;
+        n.body = body;
+        notifyListeners();
+      });
+
+  Future<String?> deleteNotice(Notice n) => _guard(() async {
+        await db.from('notices').delete().eq('id', n.id);
+        notices.removeWhere((x) => x.id == n.id);
+        notifyListeners();
+      });
+
+  Future<String?> markPaid(Household h) => _guard(() async {
+        final row = await db
+            .from('payments')
+            .insert({
+              'user_id': h.id,
+              'period': period,
+              'amount': amount,
+              'bank': 'Бэлнээр',
+              'txn': 'ADM-${DateTime.now().millisecondsSinceEpoch}-${h.phone}',
+            })
+            .select()
+            .single();
+        h.payment = Payment.fromRow(Map<String, dynamic>.from(row));
+        notifyListeners();
+      });
+
+  Future<String?> unpay(Household h) => _guard(() async {
+        await db.from('payments').delete().eq('user_id', h.id).eq('period', period);
+        h.payment = null;
+        notifyListeners();
+      });
+
+  /// Нууц үгийг auth.users дотор шууд солих тул DB талын SECURITY DEFINER функц ашиглана.
+  Future<String?> resetPassword(Household h) => _guard(() async {
+        await db.rpc('admin_reset_password', params: {'p_user': h.id});
+      });
+
+  Future<String?> removeHousehold(Household h) => _guard(() async {
+        await db.rpc('admin_delete_user', params: {'p_user': h.id});
+        households.removeWhere((x) => x.id == h.id);
+        allRequests.removeWhere((r) => r.userId == h.id);
+        notifyListeners();
+      });
+
+  // ── санал хураалт ──
+  Future<String?> castVote(int optionId) => _guard(() async {
+        await db.from('poll_votes').insert({'poll_id': pollId, 'option_id': optionId});
+        await _loadPoll();
+        notifyListeners();
+      });
 }
 
 final app = AppState();

@@ -38,7 +38,7 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<dynamic> n = app.notices.isEmpty ? ['', 'Зарлал алга', '', today()] : app.notices.first;
+    final Notice? n = app.latestNotice;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -209,9 +209,9 @@ class HomeScreen extends StatelessWidget {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(n[3].split('.').last, style: ts(21, weight: FontWeight.w700, color: AppColors.coral, height: 1)),
+                      Text(n?.day ?? '–', style: ts(21, weight: FontWeight.w700, color: AppColors.coral, height: 1)),
                       const SizedBox(height: 4),
-                      Text('${int.parse(n[3].split('.')[1])} САР', style: ts(8, weight: FontWeight.w800, color: AppColors.coral, height: 1)),
+                      Text(n?.monthLabel ?? '', style: ts(8, weight: FontWeight.w800, color: AppColors.coral, height: 1)),
                     ],
                   ),
                 ),
@@ -220,12 +220,12 @@ class HomeScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(n[0], style: ts(7, weight: FontWeight.w800, color: AppColors.coral, ls: .08)),
+                      Text(n?.category ?? 'ЗАРЛАЛ', style: ts(7, weight: FontWeight.w800, color: AppColors.coral, ls: .08)),
                       const SizedBox(height: 3),
-                      Text(n[1], style: ts(12, weight: FontWeight.w800)),
+                      Text(n?.title ?? 'Зарлал алга', style: ts(12, weight: FontWeight.w800)),
                       const SizedBox(height: 3),
                       Text(
-                        n[2],
+                        n?.body ?? '',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: ts(9, color: AppColors.muted),
@@ -293,11 +293,6 @@ class HomeScreen extends StatelessWidget {
 class PaymentsScreen extends StatelessWidget {
   const PaymentsScreen({super.key});
 
-  static const history = [
-    ['2026 оны 3-р сар', 128500, 'Төлсөн', '03/12'],
-    ['2026 оны 2-р сар', 128500, 'Төлсөн', '02/08'],
-    ['2026 оны 1-р сар', 122000, 'Төлсөн', '01/10'],
-  ];
 
   Widget _breakdownRow(String label, String value, {bool last = false}) {
     return Container(
@@ -315,7 +310,7 @@ class PaymentsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rows = [if (app.paid) ['2026 оны 4-р сар', 128500, 'Төлсөн', app.paidInfo!['date'] as String], ...history];
+    final rows = [for (final p in app.payments) [p.period, p.amount, 'Төлсөн', p.date]];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -490,15 +485,16 @@ class _RequestsScreenState extends State<RequestsScreen> {
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text('${r.category} · ${r.status}\n\n${r.body}'),
-              if (r.image != null) Image.memory(r.image!),
+              if (r.imageUrl != null) Image.network(r.imageUrl!),
             ]),
           ),
           actions: [
             if (!r.done)
               TextButton(
-                  onPressed: () {
-                    app.update(() => r.status = 'Дууссан');
+                  onPressed: () async {
                     Navigator.pop(c);
+                    final e = await app.completeRequest(r);
+                    if (e != null && mounted) info(context, 'Алдаа', e);
                   },
                   child: const Text('Дууссан болгох')),
             TextButton(onPressed: () => Navigator.pop(c), child: const Text('Хаах')),
@@ -555,6 +551,7 @@ class NewRequestScreen extends StatefulWidget {
 class _NewRequestScreenState extends State<NewRequestScreen> {
   String category = 'Цахилгаан', title = '', body = '';
   Uint8List? image;
+  bool sending = false;
 
   Future<void> pick() async {
     final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 800, imageQuality: 70);
@@ -565,12 +562,20 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
     setState(() => image = bytes);
   }
 
-  void submit() {
+  Future<void> submit() async {
+    if (sending) return;
     if (title.trim().isEmpty || body.trim().isEmpty) {
       info(context, 'Дутуу байна', 'Гарчиг, тайлбараа бөглөнө үү.');
       return;
     }
-    app.update(() => app.requests.insert(0, Req(app.nextId++, category, title.trim(), body.trim(), today(), image: image)));
+    setState(() => sending = true);
+    final e = await app.addRequest(category, title.trim(), body.trim(), image);
+    if (!mounted) return;
+    setState(() => sending = false);
+    if (e != null) {
+      info(context, 'Алдаа', e);
+      return;
+    }
     widget.done();
   }
 
@@ -739,8 +744,8 @@ class _NoticesScreenState extends State<NoticesScreen> {
         _Tabs(const ['Бүгд', 'Чухал', 'Ердийн'], selected: tab, onSelect: (i) => setState(() => tab = i)),
         const SizedBox(height: 14),
         Grid2([
-          for (final n in app.notices.where((n) => tab == 0 || (tab == 1) == (n[0] == 'ЧУХАЛ')))
-            _article(n[0], n[1], n[2], n[3], featured: n[0] == 'ЧУХАЛ'),
+          for (final n in app.notices.where((n) => tab == 0 || (tab == 1) == n.important))
+            _article(n.category, n.title, n.body, n.dateLabel, featured: n.important),
         ]),
       ],
     );
@@ -757,18 +762,29 @@ class PollScreen extends StatefulWidget {
 
 class _PollScreenState extends State<PollScreen> {
   int? choice;
-  bool get voted => app.vote != null;
+  bool sending = false;
+  bool get voted => app.voted;
 
-  static const choices = ['Хүүхдийн тоглоомын талбай', 'Ногоон байгууламж', 'Камерын систем'];
+  List<String> get choices => [for (final o in app.pollOptions) o.label];
   List<List<Object>> get results {
-    final c = [88, 59, 37];
-    if (voted) c[app.vote!]++;
-    final total = c.fold(0, (a, b) => a + b);
-    return [for (var i = 0; i < 3; i++) [choices[i], (c[i] * 100 / total).round()]];
+    final total = app.pollTotal;
+    return [for (final o in app.pollOptions) [o.label, total == 0 ? 0 : (o.votes * 100 / total).round()]];
+  }
+
+  Future<void> vote() async {
+    if (sending || choice == null) return;
+    setState(() => sending = true);
+    final e = await app.castVote(app.pollOptions[choice!].id);
+    if (!mounted) return;
+    setState(() => sending = false);
+    if (e != null) info(context, 'Алдаа', e);
   }
 
   @override
   Widget build(BuildContext context) {
+    if (app.pollOptions.isEmpty) {
+      return Center(child: Text('Идэвхтэй санал хураалт алга', style: ts(12, color: AppColors.muted)));
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -785,7 +801,7 @@ class _PollScreenState extends State<PollScreen> {
           ),
         ),
         const SizedBox(height: 14),
-        Text('2026 оны тохижилтын төсвийг юунд зарцуулах вэ?', style: ts(23, ls: -.03, height: 1.3)),
+        Text(app.pollTitle, style: ts(23, ls: -.03, height: 1.3)),
         const SizedBox(height: 9),
         Text('Нэг айл нэг санал өгөх боломжтой. Санал хураалт дууссаны дараа эцсийн үр дүн нийтлэгдэнэ.',
             style: ts(10, color: AppColors.muted, height: 1.6)),
@@ -801,9 +817,9 @@ class _PollScreenState extends State<PollScreen> {
               Row(children: [
                 const Ico(AppIcon.clock, size: 17, color: AppColors.muted),
                 const SizedBox(width: 5),
-                Text('2 хоног үлдсэн', style: ts(9, color: AppColors.muted)),
+                Text(app.pollTimeLeft, style: ts(9, color: AppColors.muted)),
               ]),
-              Text('${voted ? 185 : 184} айл оролцсон', style: ts(9, color: AppColors.muted)),
+              Text('${app.pollTotal} айл оролцсон', style: ts(9, color: AppColors.muted)),
             ],
           ),
         ),
@@ -894,7 +910,7 @@ class _PollScreenState extends State<PollScreen> {
         if (!voted) ...[
           const SizedBox(height: 17),
           Tap(
-            onTap: choice == null ? null : () => app.update(() => app.vote = choice),
+            onTap: choice == null ? null : vote,
             child: Container(
               width: double.infinity,
               padding: const EdgeInsets.all(13),

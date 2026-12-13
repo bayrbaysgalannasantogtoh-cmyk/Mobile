@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 
 import 'profile.dart';
@@ -8,7 +6,7 @@ import 'state.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-const _price = 128500;
+const _price = AppState.amount;
 const _statuses = ['Хүлээн авсан', 'Засаж байна', 'Дууссан'];
 const _tags = {'ЧУХАЛ': 'Чухал', 'МЭДЭЭЛЭЛ': 'Мэдээлэл', 'САНУУЛГА': 'Сануулга'};
 const _amber = Color(0xFFB87818);
@@ -27,12 +25,10 @@ class _AdminScreenState extends State<AdminScreen> {
   String _q = '';
 
   // ───── туслах ─────
-  List<Map<String, dynamic>> get _homes => [for (final h in app.households) h.value as Map<String, dynamic>];
+  List<Household> get _homes => app.households;
 
-  /// (айл, хүсэлт) жагсаалт, шинэ нь дээрээ
-  List<(Map<String, dynamic>, List<dynamic>)> get _reqs => [
-        for (final v in _homes) for (final r in v['requests'] as List) (v, r as List<dynamic>),
-      ]..sort((a, b) => (b.$2[4] as String).compareTo(a.$2[4] as String));
+  /// (айл, хүсэлт) жагсаалт, шинэ нь дээрээ (app.allRequests DB-ээс эрэмбэлэгдсэн ирдэг)
+  List<(Household?, Req)> get _reqs => [for (final r in app.allRequests) (app.owner(r), r)];
 
   void _snack(String t) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t), behavior: SnackBarBehavior.floating));
@@ -86,7 +82,7 @@ class _AdminScreenState extends State<AdminScreen> {
         ),
       );
 
-  Widget _reqCard(Map<String, dynamic> h, List<dynamic> r) => Tap(
+  Widget _reqCard(Household? h, Req r) => Tap(
         onTap: () => _detail(h, r),
         child: Container(
           margin: const EdgeInsets.only(bottom: 10),
@@ -95,23 +91,23 @@ class _AdminScreenState extends State<AdminScreen> {
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(r[2], style: ts(13, weight: FontWeight.w700)),
+                Text(r.title, style: ts(13, weight: FontWeight.w700)),
                 const SizedBox(height: 4),
-                Text('${h['name']} · ${h['building']}-${h['door']} · ${r[1]} · ${r[4]}', style: ts(10, color: AppColors.muted)),
+                Text('${h?.name ?? '—'} · ${h?.building}-${h?.door} · ${r.category} · ${r.date}', style: ts(10, color: AppColors.muted)),
               ]),
             ),
             const SizedBox(width: 8),
-            _chip(r[5], _statusColor(r[5])),
+            _chip(r.status, _statusColor(r.status)),
           ]),
         ),
       );
 
   Widget _home() {
     final hs = _homes, all = _reqs;
-    final paidN = hs.where((v) => v['paid'] != null).length;
-    final fresh = all.where((e) => e.$2[5] == _statuses[0]).length;
-    final doing = all.where((e) => e.$2[5] == _statuses[1]).length;
-    final open = all.where((e) => e.$2[5] != _statuses[2]).take(4).toList();
+    final paidN = hs.where((h) => h.paid).length;
+    final fresh = all.where((e) => e.$2.status == _statuses[0]).length;
+    final doing = all.where((e) => e.$2.status == _statuses[1]).length;
+    final open = all.where((e) => e.$2.status != _statuses[2]).take(4).toList();
     final wide = MediaQuery.sizeOf(context).width >= 700;
     return _page([
       Container(
@@ -160,19 +156,19 @@ class _AdminScreenState extends State<AdminScreen> {
   }
 
   // ───── Хүсэлт ─────
-  void _detail(Map<String, dynamic> h, List<dynamic> r) => showDialog<void>(
+  void _detail(Household? h, Req r) => showDialog<void>(
         context: context,
         builder: (c) => AlertDialog(
-          title: Text(r[2]),
+          title: Text(r.title),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${h['name']} · ${h['building']}-р байр, ${h['door']} тоот\n${r[1]} · ${r[4]}', style: ts(12, color: AppColors.muted)),
+              Text('${h?.name ?? '—'} · ${h?.building}-р байр, ${h?.door} тоот\n${r.category} · ${r.date}', style: ts(12, color: AppColors.muted)),
               const SizedBox(height: 10),
-              Text(r[3]),
-              if (r[6] != null)
+              Text(r.body),
+              if (r.imageUrl != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
-                  child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.memory(base64Decode(r[6]))),
+                  child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.network(r.imageUrl!)),
                 ),
               const SizedBox(height: 16),
               Text('Төлөв өөрчлөх', style: ts(11, weight: FontWeight.w700)),
@@ -181,11 +177,11 @@ class _AdminScreenState extends State<AdminScreen> {
                 for (final s in _statuses)
                   ChoiceChip(
                     label: Text(s),
-                    selected: r[5] == s,
-                    onSelected: (_) {
-                      app.update(() => r[5] = s);
+                    selected: r.status == s,
+                    onSelected: (_) async {
                       Navigator.pop(c);
-                      _snack('Төлөв: $s');
+                      final e = await app.setRequestStatus(r, s);
+                      if (mounted) _snack(e ?? 'Төлөв: $s');
                     },
                   ),
               ]),
@@ -196,7 +192,7 @@ class _AdminScreenState extends State<AdminScreen> {
       );
 
   Widget _requests() {
-    final list = _reqs.where((e) => _rf == 0 || e.$2[5] == _statuses[_rf - 1]).toList();
+    final list = _reqs.where((e) => _rf == 0 || e.$2.status == _statuses[_rf - 1]).toList();
     return _page([
       _filters(['Бүгд', ..._statuses], _rf, (i) => setState(() => _rf = i)),
       const SizedBox(height: 14),
@@ -210,17 +206,15 @@ class _AdminScreenState extends State<AdminScreen> {
     final r = await ask(context, 'Шинэ зарлал', {'Гарчиг': '', 'Агуулга': ''});
     if (r == null) return;
     if (r[0].isEmpty) return _snack('Гарчиг оруулна уу');
-    app.publish([tag, r[0], r[1], today()]);
-    _snack('Зарлал нийтлэгдлээ');
+    final e = await app.publishNotice(tag, r[0], r[1]);
+    if (mounted) _snack(e ?? 'Зарлал нийтлэгдлээ');
   }
 
-  Future<void> _editNotice(List<dynamic> n) async {
-    final r = await ask(context, 'Зарлал засах', {'Гарчиг': n[1], 'Агуулга': n[2]});
+  Future<void> _editNotice(Notice n) async {
+    final r = await ask(context, 'Зарлал засах', {'Гарчиг': n.title, 'Агуулга': n.body});
     if (r == null || r[0].isEmpty) return;
-    app.update(() {
-      n[1] = r[0];
-      n[2] = r[1];
-    });
+    final e = await app.editNotice(n, r[0], r[1]);
+    if (e != null && mounted) _snack(e);
   }
 
   Widget _notices() => _page([
@@ -231,7 +225,7 @@ class _AdminScreenState extends State<AdminScreen> {
         const SizedBox(height: 14),
         if (app.notices.isEmpty) _empty('Зарлал алга'),
         Grid2([
-          for (final n in List<List<dynamic>>.from(app.notices))
+          for (final n in List<Notice>.from(app.notices))
             Tap(
               onTap: () => _editNotice(n),
               child: Container(
@@ -241,19 +235,21 @@ class _AdminScreenState extends State<AdminScreen> {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [
-                        _chip(_tags[n[0]] ?? '${n[0]}', _tagColor(n[0])),
+                        _chip(_tags[n.category] ?? n.category, _tagColor(n.category)),
                         const SizedBox(width: 8),
-                        Text(n[3], style: ts(10, color: AppColors.muted)),
+                        Text(fmtDate(n.at), style: ts(10, color: AppColors.muted)),
                       ]),
                       const SizedBox(height: 8),
-                      Text(n[1], style: ts(13, weight: FontWeight.w700)),
-                      if ('${n[2]}'.isNotEmpty) ...[const SizedBox(height: 4), Text(n[2], style: ts(11, color: AppColors.muted, height: 1.4))],
+                      Text(n.title, style: ts(13, weight: FontWeight.w700)),
+                      if (n.body.isNotEmpty) ...[const SizedBox(height: 4), Text(n.body, style: ts(11, color: AppColors.muted, height: 1.4))],
                     ]),
                   ),
                   IconButton(
                     icon: const Icon(Icons.delete_outline),
                     onPressed: () async {
-                      if (await _confirm('"${n[1]}" зарлалыг устгах уу?')) app.update(() => app.notices.remove(n));
+                      if (!await _confirm('"${n.title}" зарлалыг устгах уу?')) return;
+                      final e = await app.deleteNotice(n);
+                      if (e != null && mounted) _snack(e);
                     },
                   ),
                 ]),
@@ -263,34 +259,37 @@ class _AdminScreenState extends State<AdminScreen> {
       ]);
 
   // ───── Айл & төлбөр ─────
-  Widget _house(String phone, Map<String, dynamic> v) {
-    final paid = v['paid'] != null;
+  Widget _house(Household h) {
+    final paid = h.paid;
     final c = paid ? AppColors.teal : AppColors.coral;
     return Container(
       decoration: cardBox(),
       child: ListTile(
         isThreeLine: true,
         leading: CircleAvatar(backgroundColor: c.withOpacity(.12), child: Icon(paid ? Icons.check : Icons.schedule, color: c)),
-        title: Text(v['name'], style: ts(13, weight: FontWeight.w700)),
+        title: Text(h.name, style: ts(13, weight: FontWeight.w700)),
         subtitle: Text(
-          '${v['building']}-р байр, ${v['door']} тоот · $phone\n'
-          '${paid ? 'Төлсөн · ${v['paid']['date']} · ${v['paid']['bank']}' : 'Төлөөгүй · ${money(_price)}₮'}',
+          '${h.building}-р байр, ${h.door} тоот · ${h.phone}\n'
+          '${paid ? 'Төлсөн · ${h.payment!.date} · ${h.payment!.bank}' : 'Төлөөгүй · ${money(_price)}₮'}',
           style: ts(10, color: AppColors.muted),
         ),
         trailing: PopupMenuButton<String>(
           onSelected: (s) async {
+            String? err;
             switch (s) {
               case 'pay':
-                app.update(() => v['paid'] = <String, dynamic>{'bank': 'Бэлнээр', 'date': today(), 'txn': 'ADM-${DateTime.now().millisecondsSinceEpoch}'});
+                err = await app.markPaid(h);
               case 'unpay':
-                app.update(() => v.remove('paid'));
+                err = await app.unpay(h);
               case 'reset':
-                if (!await _confirm('${v['name']}-ийн нууц үгийг "${AppState.demoPass}" болгох уу?') || !mounted) return;
-                app.resetPassword(phone);
-                _snack('Нууц үг сэргээгдлээ');
+                if (!await _confirm('${h.name}-ийн нууц үгийг "${AppState.resetPass}" болгох уу?') || !mounted) return;
+                err = await app.resetPassword(h);
+                if (err == null && mounted) return _snack('Нууц үг сэргээгдлээ');
               case 'del':
-                if (await _confirm('${v['name']}-ийг бүх мэдээлэлтэй нь устгах уу?')) app.removeHousehold(phone);
+                if (!await _confirm('${h.name}-ийг бүх мэдээлэлтэй нь устгах уу?') || !mounted) return;
+                err = await app.removeHousehold(h);
             }
+            if (err != null && mounted) _snack(err);
           },
           itemBuilder: (_) => [
             PopupMenuItem(value: paid ? 'unpay' : 'pay', child: Text(paid ? 'Төлбөр цуцлах' : 'Төлсөн болгох')),
@@ -305,9 +304,8 @@ class _AdminScreenState extends State<AdminScreen> {
   Widget _households() {
     final q = _q.toLowerCase();
     final hs = app.households.where((h) {
-      final v = h.value as Map<String, dynamic>;
-      final text = '${v['name']} ${h.key} ${v['building']}-${v['door']}'.toLowerCase();
-      return (_pf == 0 || (_pf == 2) == (v['paid'] != null)) && (q.isEmpty || text.contains(q));
+      final text = '${h.name} ${h.phone} ${h.building}-${h.door}'.toLowerCase();
+      return (_pf == 0 || (_pf == 2) == h.paid) && (q.isEmpty || text.contains(q));
     }).toList();
     return _page([
       TextField(
@@ -324,7 +322,7 @@ class _AdminScreenState extends State<AdminScreen> {
       _filters(['Бүгд', 'Төлөөгүй', 'Төлсөн'], _pf, (i) => setState(() => _pf = i)),
       const SizedBox(height: 12),
       if (hs.isEmpty) _empty('Айл олдсонгүй'),
-      Grid2([for (final h in hs) _house(h.key, h.value as Map<String, dynamic>)]),
+      Grid2([for (final h in hs) _house(h)]),
     ]);
   }
 
@@ -332,7 +330,7 @@ class _AdminScreenState extends State<AdminScreen> {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 700;
-    final fresh = _reqs.where((e) => e.$2[5] == _statuses[0]).length;
+    final fresh = _reqs.where((e) => e.$2.status == _statuses[0]).length;
     final dest = [
       ('Нүүр', Icons.dashboard_outlined, Icons.dashboard),
       ('Хүсэлт', Icons.build_outlined, Icons.build),
@@ -367,14 +365,23 @@ class _AdminScreenState extends State<AdminScreen> {
           ]),
         ]),
         actions: [
+          IconButton(
+            tooltip: 'Шинэчлэх',
+            icon: const Icon(Icons.refresh),
+            onPressed: () async {
+              final e = await app.refresh();
+              if (mounted) _snack(e ?? 'Шинэчлэгдлээ');
+            },
+          ),
           PopupMenuButton<String>(
             icon: const Icon(Icons.account_circle_outlined),
             onSelected: (s) async {
               if (s == 'pw') {
                 final r = await ask(context, 'Нууц үг солих', {'Хуучин нууц үг': '', 'Шинэ нууц үг': ''}, secret: true);
                 if (r == null || !mounted) return;
-                info(context, 'Нууц үг',
-                    app.changePassword(r[0], r[1]) ? 'Амжилттай солигдлоо.' : 'Хуучин нууц үг буруу, эсвэл шинэ нь 4 тэмдэгтээс богино байна.');
+                final e = await app.changePassword(r[0], r[1]);
+                if (!mounted) return;
+                info(context, 'Нууц үг', e ?? 'Амжилттай солигдлоо.');
               } else if (await _confirm('Системээс гарах уу?')) {
                 app.logout();
               }

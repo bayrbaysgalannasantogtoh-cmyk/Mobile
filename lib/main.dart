@@ -62,7 +62,7 @@ class _AppShellState extends State<AppShell> {
   static const subPages = ['new-request', 'poll', 'report'];
 
   void open(String next) {
-    if (next == 'notices') app.update(() => app.noticesRead = true);
+    if (next == 'notices') app.openNotices();
     setState(() => page = next);
   }
 
