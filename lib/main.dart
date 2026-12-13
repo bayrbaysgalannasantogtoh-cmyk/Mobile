@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import 'admin.dart';
+import 'finance.dart';
 import 'login_screen.dart';
 import 'profile.dart';
 import 'screens.dart';
@@ -80,7 +81,7 @@ class _AppShellState extends State<AppShell> {
         'profile' => ProfileScreen(),
         'new-request' => NewRequestScreen(done: _submitted),
         'poll' => PollScreen(),
-        _ => ReportScreen(),
+        _ => const FinanceView(),
       };
 
   @override

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'admin_polls.dart';
+import 'finance.dart';
 import 'profile.dart';
 import 'screens.dart' show info;
 import 'state.dart';
@@ -111,6 +112,20 @@ class _AdminScreenState extends State<AdminScreen> {
     final open = all.where((e) => e.$2.status != _statuses[2]).take(4).toList();
     final wide = MediaQuery.sizeOf(context).width >= 700;
     return _page([
+      OutlinedButton.icon(
+        icon: const Icon(Icons.account_balance_wallet_outlined),
+        label: const Text('Орлого, зарлага'),
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => Scaffold(
+              appBar: AppBar(title: const Text('Орлого, зарлага')),
+              body: const SafeArea(child: SingleChildScrollView(padding: EdgeInsets.all(16), child: FinanceView(admin: true))),
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
       Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
