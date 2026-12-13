@@ -71,7 +71,7 @@ class _PayPageState extends State<PayPage> {
       ];
 
   List<Widget> invoiceView() => [
-        Center(child: Text('2026 оны 4-р сарын төлбөр', style: ts(13, color: AppColors.muted))),
+        Center(child: Text('${AppState.period}ын төлбөр', style: ts(13, color: AppColors.muted))),
         Center(child: Text('128,500₮', style: ts(32, weight: FontWeight.w800))),
         const SizedBox(height: 14),
         Center(

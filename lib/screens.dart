@@ -74,6 +74,24 @@ class HomeScreen extends StatelessWidget {
         ),
         const SizedBox(height: 20),
 
+        if (app.showReminder)
+          Tap(
+            onTap: () => open('payments'),
+            child: Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(14),
+              decoration: cardBox(color: const Color(0xFFFFF0EC)),
+              child: Row(children: [
+                const Ico(AppIcon.clock, size: 20, color: AppColors.coral),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text('Төлбөрийн сануулга: ${app.dueLabel}. Эцсийн өдөр ${fmtDate(app.dueDate)}.',
+                      style: ts(11, weight: FontWeight.w700, height: 1.4)),
+                ),
+              ]),
+            ),
+          ),
         // balance card
         ClipRRect(
           borderRadius: BorderRadius.circular(20),
@@ -126,7 +144,7 @@ class HomeScreen extends StatelessWidget {
                               children: [
                                 const Ico(AppIcon.clock, size: 14, color: Colors.white),
                                 const SizedBox(width: 5),
-                                Text(app.paid ? 'Төлөгдсөн' : '5 хоног үлдлээ', style: ts(9, weight: FontWeight.w700, color: Colors.white)),
+                                Text(app.paid ? 'Төлөгдсөн' : app.dueLabel, style: ts(9, weight: FontWeight.w700, color: Colors.white)),
                               ],
                             ),
                           ),
@@ -143,7 +161,7 @@ class HomeScreen extends StatelessWidget {
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('2026 оны 4-р сар', style: ts(10, color: const Color.fromRGBO(255, 255, 255, .75))),
+                              Text(AppState.period, style: ts(10, color: const Color.fromRGBO(255, 255, 255, .75))),
                               const SizedBox(height: 2),
                               Text(app.paid ? 'Үлдэгдэлгүй' : 'Төлөгдөөгүй', style: ts(11, weight: FontWeight.w700, color: const Color(0xFFFFD4C9))),
                             ],
@@ -328,7 +346,7 @@ class PaymentsScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('2026 ОНЫ 4-Р САР',
+              Text(AppState.period.toUpperCase(),
                   style: ts(9, weight: FontWeight.w800, color: const Color.fromRGBO(255, 255, 255, .7), ls: .12)),
               const SizedBox(height: 6),
               Text('${money(128500)}₮', style: ts(32, color: Colors.white)),
@@ -340,7 +358,7 @@ class PaymentsScreen extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text('Төлөх эцсийн хугацаа', style: ts(10, color: const Color.fromRGBO(255, 255, 255, .7))),
-                    Text('2026.04.25', style: ts(10, weight: FontWeight.w700, color: Colors.white)),
+                    Text(fmtDate(app.dueDate), style: ts(10, weight: FontWeight.w700, color: Colors.white)),
                   ],
                 ),
               ),

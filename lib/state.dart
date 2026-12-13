@@ -112,7 +112,17 @@ class AdminPoll {
 /// Бүх өгөгдөл Supabase (PostgreSQL) дээр хадгалагдана.
 /// Өөрчлөх метод бүр `Future<String?>` буцаана: null = амжилттай, эс бөгөөс алдааны мессеж.
 class AppState extends ChangeNotifier {
-  static const period = '2026 оны 4-р сар';
+  // Тооцооны сар = одоогийн сар, төлөх эцсийн өдөр = сарын 25
+  static String get period => '${DateTime.now().year} оны ${DateTime.now().month}-р сар';
+  static const dueDay = 25, remindDays = 14;
+  DateTime get dueDate => DateTime(DateTime.now().year, DateTime.now().month, dueDay);
+  int get daysLeft {
+    final now = DateTime.now();
+    return dueDate.difference(DateTime(now.year, now.month, now.day)).inDays;
+  }
+
+  String get dueLabel => daysLeft > 0 ? '$daysLeft хоног үлдлээ' : daysLeft == 0 ? 'Өнөөдөр эцсийн өдөр' : '${-daysLeft} хоног хэтэрсэн';
+  bool get showReminder => !paid && settings['Төлбөрийн сануулга'] != false && daysLeft <= remindDays;
   static const amount = 128500;
   static const resetPass = '123456'; // админ нууц үг сэргээхэд өгөх нууц үг
 
