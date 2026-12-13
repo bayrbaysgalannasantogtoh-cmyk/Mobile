@@ -98,6 +98,15 @@ class PollOption {
   final String label;
 }
 
+class AdminPoll {
+  AdminPoll(this.id, this.title, this.ends, this.active, this.options);
+  final int id;
+  final String title;
+  final DateTime? ends;
+  final bool active;
+  final List<PollOption> options;
+}
+
 // ───────────────────────── Апп-ын төлөв ─────────────────────────
 
 /// Бүх өгөгдөл Supabase (PostgreSQL) дээр хадгалагдана.
@@ -496,6 +505,42 @@ class AppState extends ChangeNotifier {
       });
 
   // ── санал хураалт ──
+  bool get pollEnded => pollEnds != null && pollEnds!.isBefore(DateTime.now());
+
+  Future<String?> reloadPoll() => _guard(() async {
+        await _loadPoll();
+        notifyListeners();
+      });
+
+  Future<List<AdminPoll>> fetchPolls() async {
+    final rows = await db.from('polls').select().order('id', ascending: false);
+    final list = <AdminPoll>[];
+    for (final p in rows) {
+      final res = await db.rpc('get_poll_results', params: {'p_poll_id': p['id']}) as List;
+      list.add(AdminPoll(
+        p['id'] as int,
+        p['title'] as String,
+        p['ends_at'] == null ? null : DateTime.parse(p['ends_at'] as String).toLocal(),
+        p['is_active'] as bool,
+        [for (final r in res) PollOption(r['option_id'] as int, r['label'] as String, (r['votes'] as num).toInt())],
+      ));
+    }
+    return list;
+  }
+
+  Future<String?> createPoll(String title, DateTime ends, List<String> options) => _guard(() async {
+        await db.rpc('admin_create_poll',
+            params: {'p_title': title, 'p_ends': ends.toUtc().toIso8601String(), 'p_options': options});
+      });
+
+  Future<String?> closePoll(int id) => _guard(() async {
+        await db.from('polls').update({'is_active': false}).eq('id', id);
+      });
+
+  Future<String?> deletePoll(int id) => _guard(() async {
+        await db.from('polls').delete().eq('id', id);
+      });
+
   Future<String?> castVote(int optionId) => _guard(() async {
         await db.from('poll_votes').insert({'poll_id': pollId, 'option_id': optionId});
         await _loadPoll();

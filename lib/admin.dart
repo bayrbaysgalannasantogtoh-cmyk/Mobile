@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'admin_polls.dart';
 import 'profile.dart';
 import 'screens.dart' show info;
 import 'state.dart';
@@ -336,6 +337,7 @@ class _AdminScreenState extends State<AdminScreen> {
       ('Хүсэлт', Icons.build_outlined, Icons.build),
       ('Зарлал', Icons.campaign_outlined, Icons.campaign),
       ('Айл', Icons.apartment_outlined, Icons.apartment),
+      ('Санал', Icons.how_to_vote_outlined, Icons.how_to_vote),
     ];
     Widget icon(int i, bool sel) {
       final ic = Icon(sel ? dest[i].$3 : dest[i].$2);
@@ -344,7 +346,7 @@ class _AdminScreenState extends State<AdminScreen> {
 
     final body = AnimatedSwitcher(
       duration: const Duration(milliseconds: 200),
-      child: KeyedSubtree(key: ValueKey(tab), child: [_home, _requests, _notices, _households][tab]()),
+      child: KeyedSubtree(key: ValueKey(tab), child: [_home, _requests, _notices, _households, () => const AdminPolls()][tab]()),
     );
     return Scaffold(
       appBar: AppBar(

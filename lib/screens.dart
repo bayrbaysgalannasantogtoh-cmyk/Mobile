@@ -765,6 +765,12 @@ class _PollScreenState extends State<PollScreen> {
   bool sending = false;
   bool get voted => app.voted;
 
+  @override
+  void initState() {
+    super.initState();
+    app.reloadPoll(); // админы шинэ асуултыг дахин нэвтрэлгүйгээр харна
+  }
+
   List<String> get choices => [for (final o in app.pollOptions) o.label];
   List<List<Object>> get results {
     final total = app.pollTotal;
@@ -796,7 +802,7 @@ class _PollScreenState extends State<PollScreen> {
             children: [
               Container(width: 6, height: 6, decoration: const BoxDecoration(color: Color(0xFF26A596), shape: BoxShape.circle)),
               const SizedBox(width: 5),
-              Text('ИДЭВХТЭЙ', style: ts(8, weight: FontWeight.w800, color: AppColors.teal)),
+              Text(app.pollEnded ? 'ДУУССАН' : 'ИДЭВХТЭЙ', style: ts(8, weight: FontWeight.w800, color: AppColors.teal)),
             ],
           ),
         ),
@@ -823,7 +829,7 @@ class _PollScreenState extends State<PollScreen> {
             ],
           ),
         ),
-        if (!voted)
+        if (!voted && !app.pollEnded)
           Column(
             children: [
               for (var i = 0; i < choices.length; i++) ...[
