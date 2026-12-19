@@ -961,3 +961,13 @@ void info(BuildContext context, String title, String text) => showDialog<void>(
         TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK')),
       ]),
     );
+class NewScreen extends StatelessWidget {
+ const NewScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: cardBox(),
+        child: Text('Үйлчилгээ', style: ts(14, weight: FontWeight.w700)),
+      );
+}
