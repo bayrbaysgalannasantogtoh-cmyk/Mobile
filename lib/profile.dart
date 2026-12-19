@@ -110,6 +110,7 @@ class ProfileScreen extends StatelessWidget {
       Text(app.name, style: ts(19, weight: FontWeight.w800)),
       Text('${app.phone} · ${app.building}-р байр, ${app.door} тоот', style: ts(12, color: AppColors.muted)),
       const SizedBox(height: 16),
+      // statistics
       Row(children: [
         stat('${app.requests.where((r) => !r.done).length}', 'Идэвхтэй хүсэлт'),
         stat(app.paid ? '0₮' : '128,500₮', 'Үлдэгдэл'),
@@ -143,6 +144,7 @@ class ProfileScreen extends StatelessWidget {
             () => info(context, 'Тусламж', 'СӨХ-ийн алба: 7000-0000 (жишээ дугаар)\nДаваа–Баасан 09:00–18:00')),
         tile(Icons.info_outline, 'Аппын тухай', () => info(context, 'СӨХ менежер', 'Хувилбар 1.0.0')),
       ])]),
+
       TextButton.icon(onPressed: app.logout, icon: const Icon(Icons.logout), label: const Text('Системээс гарах')),
     ]);
   }

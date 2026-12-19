@@ -309,6 +309,12 @@ class AppState extends ChangeNotifier {
       });
 
   Future<String?> register(String phone, String pw, String name, String building, String door) => _guard(() async {
+        // ↓↓↓ шинээр нэмсэн 4 мөр ↓↓↓
+        final taken = await db.rpc('unit_taken', params: {'p_building': building, 'p_door': door});
+        if (taken == true) {
+          throw const AuthException('Энэ байр, тоотод бүртгэл аль хэдийн үүссэн байна');
+        }
+        // ↑↑↑ энд хүртэл ↑↑↑
         final res = await db.auth.signUp(
           email: _email(phone),
           password: pw,

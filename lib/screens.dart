@@ -73,7 +73,6 @@ class HomeScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 20),
-
         if (app.showReminder)
           Tap(
             onTap: () => open('payments'),
@@ -530,7 +529,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
           icon: const Icon(Icons.add),
           label: const Text('Шинэ хүсэлт үүсгэх')),
       const SizedBox(height: 20),
-      _Tabs(const ['Идэвхтэй', 'Дууссан'],
+      _Tabs(const ['Идэвхтэй' ,'Дууссан'],
           selected: tab, onSelect: (i) => setState(() => tab = i), badge: '${app.requests.where((r) => !r.done).length}'),
       const SizedBox(height: 14),
       if (list.isEmpty) Center(child: Text('Хүсэлт алга', style: ts(12, color: AppColors.muted))),
@@ -761,7 +760,11 @@ class _NoticesScreenState extends State<NoticesScreen> {
         _Tabs(const ['Бүгд', 'Чухал', 'Ердийн'], selected: tab, onSelect: (i) => setState(() => tab = i)),
         const SizedBox(height: 14),
         Grid2([
-          for (final n in app.notices.where((n) => tab == 0 || (tab == 1) == n.important))
+          for (final n in app.notices.where((n) => switch (tab) {
+                1 => n.important,      // Чухал
+                0 => true,             // Бүгд
+                _ => !n.important,     // Ердийн
+              }))
             _article(n.category, n.title, n.body, n.dateLabel, featured: n.important),
         ]),
       ],

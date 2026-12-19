@@ -63,7 +63,7 @@ class _PayPageState extends State<PayPage> {
             child: Row(children: [
               Text(e.key, style: ts(12, color: AppColors.muted)),
               const SizedBox(width: 12),
-              Expanded(child: Text('${e.value}', textAlign: TextAlign.right, style: ts(12, weight: FontWeight.w700))),
+              Expanded(child: Text(e.value, textAlign: TextAlign.right, style: ts(12, weight: FontWeight.w700))),
             ]),
           ),
         const SizedBox(height: 20),
